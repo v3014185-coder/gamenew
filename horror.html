@@ -97,4 +97,174 @@
     .screen {
       position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       display: flex; flex-direction: column; justify-content: center; align-items: center;
-      background:
+      background: var(--bg);
+      z-index: 5;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<div id="game">
+  <!-- UI -->
+  <div id="ui-bar">
+    <div class="stat-box">Комната: <span id="room-name">—</span></div>
+    <div class="stat-box">Записки: <span id="notes-count">0</span>/3</div>
+    <div class="stat-box">Риск: <progress id="risk" value="0" max="100"></progress></div>
+  </div>
+
+  <!-- Комнаты -->
+  <div id="r-hall" class="room active">
+    <h1>Прихожая</h1>
+    <p>Тусклый свет лампочки мигает. Дверь в гостиную приоткрыта. На полу — обрывок старой записки.</p>
+    <div class="actions">
+      <button onclick="goTo('r-living')">В гостиную</button>
+      <button onclick="takeNote('r-hall')">Взять записку</button>
+    </div>
+  </div>
+
+  <div id="r-living" class="room">
+    <h1>Гостиная</h1>
+    <p>На стене — выцветшие фотографии. В углу стоит шкаф с приоткрытой дверцей. Внутри что-то шуршит.</p>
+    <div class="actions">
+      <button onclick="goTo('r-hall')">Назад в прихожую</button>
+      <button onclick="goTo('r-closet')">В шкаф</button>
+      <button onclick="takeNote('r-living')">Взять записку</button>
+    </div>
+  </div>
+
+  <div id="r-closet" class="room">
+    <h1>Шкаф</h1>
+    <p>Тесно и пахнет пылью. В глубине — ещё одна записка. Но ты слышишь шаги в соседней комнате.</p>
+    <div class="actions">
+      <button onclick="goTo('r-living')" class="danger">Вылезти из шкафа</button>
+      <button onclick="takeNote('r-closet')" class="danger">Взять записку</button>
+    </div>
+  </div>
+
+  <div id="r-end" class="room hidden">
+    <h1>Выход</h1>
+    <p>Ты нашёл дверь на улицу. Холодный воздух бьёт в лицо. Ты выбрался.</p>
+    <div class="actions"><button onclick="restartGame()">Начать заново</button></div>
+  </div>
+
+  <!-- Скример -->
+  <div id="monster">
+    <!-- Сюда можно вставить картинку монстра -->
+    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23c13b2a' d='M100 0 L200 200 L0 200 Z'/%3E%3C/svg%3E" alt="монстр" />
+  </div>
+
+  <!-- Стартовый экран -->
+  <div id="start-screen" class="screen">
+    <h1 style="color:var(--danger)">ЗАБРОШЕННЫЙ ДОМ</h1>
+    <p style="max-width:500px; text-align:center;">Ты оказался в старом доме. Найди 3 записки и найди выход. Но будь тише: он слышит тебя.</p>
+    <br/>
+    <button onclick="startGame()">НАЧАТЬ</button>
+  </div>
+
+  <!-- Экран проигрыша -->
+  <div id="lose-screen" class="screen hidden">
+    <h1 style="color:#fff">ОН НАШЕЛ ТЕБЯ</h1>
+    <p>Игра окончена. Попробуй снова.</p>
+    <button onclick="restartGame()">ЗАНОВО</button>
+  </div>
+</div>
+
+<script>
+  const rooms = ['r-hall', 'r-living', 'r-closet'];
+  let collectedNotes = 0;
+  let risk = 0; // 0–100
+  let isAlive = true;
+
+  function updateUI() {
+    document.getElementById('notes-count').innerText = collectedNotes;
+    document.getElementById('risk').value = risk;
+  }
+
+  function showRoom(id) {
+    rooms.forEach(r => document.getElementById(r).classList.remove('active'));
+    if (id) {
+      document.getElementById(id).classList.add('active');
+      document.getElementById('room-name').innerText = document.querySelector(`#${id} h1`).innerText;
+    } else {
+      // конец
+      document.getElementById('r-end').classList.remove('hidden');
+      document.getElementById('room-name').innerText = 'Выход';
+    }
+  }
+
+  function goTo(roomId) {
+    if (!isAlive) return;
+    increaseRisk(12); // каждый переход повышает риск
+    showRoom(roomId);
+    checkMonsterChance();
+  }
+
+  function takeNote(roomId) {
+    if (!isAlive) return;
+    const noteBtn = event.target;
+    if (noteBtn.dataset.taken === 'true') return;
+
+    collectedNotes++;
+    noteBtn.dataset.taken = 'true';
+    noteBtn.innerText = 'Уже взято';
+    noteBtn.disabled = true;
+    noteBtn.style.opacity = '0.5';
+
+    increaseRisk(5);
+    updateUI();
+
+    if (collectedNotes >= 3) {
+      setTimeout(() => {
+        showRoom(null); // финал
+        isAlive = false;
+      }, 800);
+    }
+  }
+
+  function increaseRisk(amount) {
+    risk = Math.min(100, risk + amount);
+    updateUI();
+  }
+
+  function checkMonsterChance() {
+    // Чем выше риск, тем чаще монстр
+    const chance = (risk / 100) * 0.45; // до 45% при макс. риске
+    if (Math.random() < chance && isAlive) {
+      triggerScreamer();
+    }
+  }
+
+  function triggerScreamer() {
+    isAlive = false;
+    const monster = document.getElementById('monster');
+    monster.classList.add('active');
+
+    // Эффект «тряски» экрана
+    document.body.style.animation = 'pulse 0.25s infinite';
+
+    setTimeout(() => {
+      monster.classList.remove('active');
+      document.body.style.animation = '';
+      document.getElementById('lose-screen').classList.remove('hidden');
+    }, 1200);
+  }
+
+  // --- Управление игрой ---
+  function startGame() {
+    document.getElementById('start-screen').classList.add('hidden');
+    collectedNotes = 0;
+    risk = 0;
+    isAlive = true;
+    updateUI();
+    showRoom('r-hall');
+  }
+
+  function restartGame() {
+    document.getElementById('lose-screen').classList.add('hidden');
+    document.getElementById('r-end').classList.add('hidden');
+    startGame();
+  }
+</script>
+</body>
+</html>
